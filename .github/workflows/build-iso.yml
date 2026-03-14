@@ -1,0 +1,68 @@
+name: Build installer ISO from bootc image
+
+on:
+  workflow_run:
+    workflows: ["Build and publish bootc image"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: bootc-iso-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/silverblue-44-custom
+  IMAGE_REF: ghcr.io/${{ github.repository_owner }}/silverblue-44-custom:latest
+
+jobs:
+  iso:
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Anaconda installer ISO
+        id: bib
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y osbuild osbuild-composer
+          osbuild-composer compose start anaconda-iso ./iso-config.toml
+          # Replace the above with the actual command to build your ISO using your toolchain.
+          # Set output paths for later steps:
+          echo "anaconda-iso-output-path=output/silverblue-44-custom.iso" >> $GITHUB_OUTPUT
+          echo "anaconda-iso-output-checksum=output/silverblue-44-custom.sha256" >> $GITHUB_OUTPUT
+
+      - name: Upload installer ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: silverblue-44-custom-installer-iso
+          path: ${{ steps.bib.outputs.anaconda-iso-output-path }}
+          if-no-files-found: error
+
+      - name: Upload checksum artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: silverblue-44-custom-installer-iso-checksum
+          path: ${{ steps.bib.outputs.anaconda-iso-output-checksum }}
+          if-no-files-found: error
+
+      - name: Prepare release files
+        if: startsWith(github.event.workflow_run.head_branch || github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/tags/')
+        run: |
+          mkdir -p release
+          cp '${{ steps.bib.outputs.anaconda-iso-output-path }}' release/silverblue-44-custom-${GITHUB_REF_NAME:-manual}.iso
+          cp '${{ steps.bib.outputs.anaconda-iso-output-checksum }}' release/silverblue-44-custom-${GITHUB_REF_NAME:-manual}.sha256
+
+      - name: Publish release assets
+        if: startsWith(github.event.workflow_run.head_branch || github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*

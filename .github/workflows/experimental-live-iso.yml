@@ -1,0 +1,113 @@
+name: Build Fedora Silverblue 44 Live ISO
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-live-iso:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y \
+            qemu-kvm \
+            virtinst \
+            libvirt-daemon-system \
+            libvirt-clients \
+            guestfs-tools \
+            lorax \
+            python3-lxml \
+            squashfs-tools \
+            xorriso \
+            genisoimage \
+            rpm \
+            dnf
+
+      - name: Enable KVM
+        run: |
+          sudo usermod -aG kvm $USER
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Create Fedora 44 kickstart
+        run: |
+          cat > silverblue-live.ks << 'EOF'
+          lang en_US.UTF-8
+          keyboard us
+          timezone Asia/Kolkata --utc
+
+          rootpw --lock
+          user --name=liveuser --groups=wheel --password=$6$live$live
+
+          reboot
+
+          bootloader --location=mbr
+          zerombr
+          clearpart --all --initlabel
+          autopart
+
+          %packages
+          @core
+          @workstation-product-environment
+          anaconda
+          rpm-ostree
+          toolbox
+          podman
+          cockpit
+          cockpit-podman
+          vlc
+          steam
+          code
+          brave-browser
+          rust
+          rustup
+          localsend
+          onlyoffice-desktopeditors
+          aocc
+          %end
+
+          %post
+          echo "My Silverblue 44" > /etc/hostname
+          %end
+          EOF
+
+      - name: Build Live ISO
+        run: |
+          sudo livemedia-creator \
+            --verbose \
+            --ks silverblue-live.ks \
+            --resultdir iso-output \
+            --project "MySilverblue" \
+            --make-iso \
+            --iso-name mysilverblue-44-live.iso \
+            --releasever 44 \
+            --volid MY_SILVERBLUE_44 \
+            --title "My Silverblue 44 Live"
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysilverblue-44-live-iso
+          path: iso-output/*.iso
+
+      - name: Prepare release files
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          mkdir release
+          cp iso-output/*.iso release/mysilverblue-44-${GITHUB_REF_NAME}.iso
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
