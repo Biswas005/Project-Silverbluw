@@ -1,0 +1,13 @@
+[customizations.installer.kickstart]
+contents = """
+text
+lang en_US.UTF-8
+keyboard us
+timezone Asia/Kolkata --utc
+network --bootproto=dhcp --hostname=mysilverblue
+rootpw --lock
+clearpart --all --initlabel
+autopart --type=btrfs
+firstboot --enable
+reboot
+"""

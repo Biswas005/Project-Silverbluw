@@ -1,0 +1,5 @@
+[onlyoffice]
+name=ONLYOFFICE Desktop Editors
+baseurl=https://download.onlyoffice.com/repo/centos/main/noarch/
+enabled=1
+gpgcheck=0

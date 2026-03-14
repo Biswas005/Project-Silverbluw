@@ -1,0 +1,12 @@
+[Unit]
+Description=Install rustup for the first regular user
+After=multi-user.target
+ConditionPathExists=!/var/lib/mysilverblue/rustup-firstboot.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/custom-rustup-firstboot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
